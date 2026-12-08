@@ -301,6 +301,19 @@ def get_package_info(library_path, package_folder_prefix):
         )
         py_modules = packages = ()
 
+    # Names from pyproject.toml are joined to lib_path, so a name containing
+    # ".." or "/", or an absolute path, would collect files from outside the
+    # library. Allow only lists of plain Python identifiers.
+    for key, names in (("packages", packages), ("py-modules", py_modules)):
+        if not isinstance(names, (list, tuple)):
+            raise ValueError(f"{lib_path}/pyproject.toml: tool.setuptools.{key} must be a list")
+        for name in names:
+            if not isinstance(name, str) or not name.isidentifier():
+                raise ValueError(
+                    f"{lib_path}/pyproject.toml: {name!r} in tool.setuptools.{key} "
+                    "is not a valid Python identifier"
+                )
+
     example_files = [
         sub_path for sub_path in (lib_path / "examples").rglob("*") if sub_path.is_file()
     ]
