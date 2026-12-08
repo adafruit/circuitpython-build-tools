@@ -278,14 +278,16 @@ def _munge_to_temp(original_path, temp_file, library_version):
 
 
 def _check_symlinks(lib_path):
-    """Raise ValueError if any symlink in lib_path points outside it.
+    """Raise ValueError if a symlink in lib_path could expose other files.
 
     The build follows symlinks when it reads library files. A symlink to a
-    file outside the library would copy that file into the bundle.
+    file outside the library would copy that file into the bundle. So would
+    a symlink into the library's .git, or to the library's top directory,
+    which contains .git.
 
     Git stores symlinks but not hard links, and package names are checked
-    separately, so a symlink is the only way for a library to reach outside
-    itself. Symlinks that stay inside the library are allowed.
+    separately, so a symlink is the only way for a library to reach these
+    files. Other symlinks that stay inside the library are allowed.
     """
     root = lib_path.resolve()
     for dirpath, dirnames, filenames in os.walk(lib_path):
@@ -302,6 +304,10 @@ def _check_symlinks(lib_path):
                 raise ValueError(f"{path}: symlink cannot be resolved: {e}") from e
             if not target.is_relative_to(root):
                 raise ValueError(f"{path}: symlink points outside the library, to {target}")
+            if target == root:
+                raise ValueError(f"{path}: symlink points to the library's top directory")
+            if ".git" in target.relative_to(root).parts:
+                raise ValueError(f"{path}: symlink points into .git, to {target}")
 
 
 def get_package_info(library_path, package_folder_prefix):
