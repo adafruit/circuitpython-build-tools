@@ -277,8 +277,37 @@ def _munge_to_temp(original_path, temp_file, library_version):
     temp_file.flush()
 
 
+def _check_symlinks(lib_path):
+    """Raise ValueError if any symlink in lib_path points outside it.
+
+    The build follows symlinks when it reads library files. A symlink to a
+    file outside the library would copy that file into the bundle.
+
+    Git stores symlinks but not hard links, and package names are checked
+    separately, so a symlink is the only way for a library to reach outside
+    itself. Symlinks that stay inside the library are allowed.
+    """
+    root = lib_path.resolve()
+    for dirpath, dirnames, filenames in os.walk(lib_path):
+        if ".git" in dirnames:
+            dirnames.remove(".git")
+        # os.walk() lists a symlinked directory but does not descend into it.
+        for name in dirnames + filenames:
+            path = pathlib.Path(dirpath, name)
+            if not path.is_symlink():
+                continue
+            try:
+                target = path.resolve()
+            except (OSError, RuntimeError) as e:
+                raise ValueError(f"{path}: symlink cannot be resolved: {e}") from e
+            if not target.is_relative_to(root):
+                raise ValueError(f"{path}: symlink points outside the library, to {target}")
+
+
 def get_package_info(library_path, package_folder_prefix):
     lib_path = pathlib.Path(library_path)
+    # Check before reading anything in the library, including pyproject.toml.
+    _check_symlinks(lib_path)
     parent_idx = len(lib_path.parts)
     py_files = []
     package_files = []
@@ -300,6 +329,19 @@ def get_package_info(library_path, package_folder_prefix):
             "blocklisted: not using metadata from pyproject.toml",
         )
         py_modules = packages = ()
+
+    # Names from pyproject.toml are joined to lib_path, so a name containing
+    # ".." or "/", or an absolute path, would collect files from outside the
+    # library. Allow only lists of plain Python identifiers.
+    for key, names in (("packages", packages), ("py-modules", py_modules)):
+        if not isinstance(names, (list, tuple)):
+            raise ValueError(f"{lib_path}/pyproject.toml: tool.setuptools.{key} must be a list")
+        for name in names:
+            if not isinstance(name, str) or not name.isidentifier():
+                raise ValueError(
+                    f"{lib_path}/pyproject.toml: {name!r} in tool.setuptools.{key} "
+                    "is not a valid Python identifier"
+                )
 
     example_files = [
         sub_path for sub_path in (lib_path / "examples").rglob("*") if sub_path.is_file()
