@@ -277,8 +277,10 @@ def _munge_to_temp(original_path, temp_file, library_version):
     temp_file.flush()
 
 
-def _check_symlinks(lib_path):
+def check_symlinks(lib_path):
     """Raise ValueError if a symlink in lib_path could expose other files.
+
+    lib_path is a pathlib.Path.
 
     The build follows symlinks when it reads library files. A symlink to a
     file outside the library would copy that file into the bundle. So would
@@ -313,7 +315,7 @@ def _check_symlinks(lib_path):
 def get_package_info(library_path, package_folder_prefix):
     lib_path = pathlib.Path(library_path)
     # Check before reading anything in the library, including pyproject.toml.
-    _check_symlinks(lib_path)
+    check_symlinks(lib_path)
     parent_idx = len(lib_path.parts)
     py_files = []
     package_files = []

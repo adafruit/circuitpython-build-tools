@@ -8,6 +8,7 @@ import importlib.metadata as importlib_metadata
 import json
 import os
 import os.path
+import pathlib
 import re
 import shutil
 import subprocess
@@ -309,6 +310,11 @@ def build_bundles(
     bundle_version = build.version_string()
 
     libs = _find_libraries(os.path.abspath(library_location), library_depth)
+
+    # Check every library before building any of them, so that a library that
+    # is rejected stops the build before anything is written.
+    for lib in libs:
+        build.check_symlinks(pathlib.Path(lib))
 
     try:
         build_tools_version: str = importlib_metadata.version("circuitpython-build-tools")

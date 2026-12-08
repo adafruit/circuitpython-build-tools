@@ -327,3 +327,19 @@ def test_bundle_build_does_not_publish_git_config(tmp_path, monkeypatch, lib):
     assert result.exit_code != 0
     assert not any(CANARY.encode() in content for content in output_contents(output))
     assert CANARY not in result.output
+
+
+def test_bundle_build_checks_all_libraries_first(tmp_path, monkeypatch, lib, outside):
+    """A rejected library stops the build before any bundle is written."""
+    commit_and_tag(lib)
+    # os.listdir() order is arbitrary, so put a bad library on each side of the good one.
+    for name in ("a", "z"):
+        bad_lib = lib.parent / name
+        make_library(bad_lib)
+        link_example_file(bad_lib, outside)
+        commit_and_tag(bad_lib)
+    result, output = build_bundle(tmp_path, monkeypatch)
+    assert result.exit_code != 0
+    assert isinstance(result.exception, ValueError)
+    assert not list(output.rglob("*.zip"))
+    assert not list(output.rglob("*.json"))
