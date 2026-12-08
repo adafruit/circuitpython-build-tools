@@ -35,6 +35,10 @@ jobs:
         pip install -r requirements.txt
     - name: Install package locally
       run: pip install -e .
+    - name: Run tests
+      run: |
+        pip install pytest
+        pytest tests
     - name: Test building single package
       run: |
         git clone https://github.com/adafruit/Adafruit_CircuitPython_FeatherWing.git
