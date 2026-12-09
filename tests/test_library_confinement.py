@@ -176,6 +176,9 @@ def test_outward_symlink_is_rejected(lib, outside, add_link):
         ("examples/git", "../.git"),
         ("adafruit_x/head.py", "../.git/HEAD"),
         ("requirements.txt", ".git/config"),
+        # On a file system that ignores case, .GIT is .git.
+        ("examples/config.txt", "../.GIT/config"),
+        ("examples/git", "../.Git"),
         ("examples/all", ".."),
         ("adafruit_x/all", ".."),
     ],

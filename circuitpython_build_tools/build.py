@@ -277,6 +277,26 @@ def _munge_to_temp(original_path, temp_file, library_version):
     temp_file.flush()
 
 
+def _is_in_git_dir(target, root):
+    """Return True if target, a resolved path under root, is root's .git or inside it."""
+    # Some file systems ignore case, so ".GIT" may be the same directory as ".git".
+    if any(part.casefold() == ".git" for part in target.relative_to(root).parts):
+        return True
+    # A file system may treat other spellings as the same name too, so also
+    # compare each directory on the way to target with the real .git.
+    git_dir = root / ".git"
+    for ancestor in (target, *target.parents):
+        if ancestor == root:
+            break
+        try:
+            if ancestor.samefile(git_dir):
+                return True
+        except OSError:
+            # ancestor or .git does not exist.
+            pass
+    return False
+
+
 def check_symlinks(lib_path):
     """Raise ValueError if a symlink in lib_path could expose other files.
 
@@ -308,7 +328,7 @@ def check_symlinks(lib_path):
                 raise ValueError(f"{path}: symlink points outside the library, to {target}")
             if target == root:
                 raise ValueError(f"{path}: symlink points to the library's top directory")
-            if ".git" in target.relative_to(root).parts:
+            if _is_in_git_dir(target, root):
                 raise ValueError(f"{path}: symlink points into .git, to {target}")
 
 
