@@ -277,15 +277,39 @@ def _munge_to_temp(original_path, temp_file, library_version):
     temp_file.flush()
 
 
-def _check_symlinks(lib_path):
-    """Raise ValueError if any symlink in lib_path points outside it.
+def _is_in_git_dir(target, root):
+    """Return True if target, a resolved path under root, is root's .git or inside it."""
+    # Some file systems ignore case, so ".GIT" may be the same directory as ".git".
+    if any(part.casefold() == ".git" for part in target.relative_to(root).parts):
+        return True
+    # A file system may treat other spellings as the same name too, so also
+    # compare each directory on the way to target with the real .git.
+    git_dir = root / ".git"
+    for ancestor in (target, *target.parents):
+        if ancestor == root:
+            break
+        try:
+            if ancestor.samefile(git_dir):
+                return True
+        except OSError:
+            # ancestor or .git does not exist.
+            pass
+    return False
+
+
+def check_symlinks(lib_path):
+    """Raise ValueError if a symlink in lib_path could expose other files.
+
+    lib_path is a pathlib.Path.
 
     The build follows symlinks when it reads library files. A symlink to a
-    file outside the library would copy that file into the bundle.
+    file outside the library would copy that file into the bundle. So would
+    a symlink into the library's .git, or to the library's top directory,
+    which contains .git.
 
     Git stores symlinks but not hard links, and package names are checked
-    separately, so a symlink is the only way for a library to reach outside
-    itself. Symlinks that stay inside the library are allowed.
+    separately, so a symlink is the only way for a library to reach these
+    files. Other symlinks that stay inside the library are allowed.
     """
     root = lib_path.resolve()
     for dirpath, dirnames, filenames in os.walk(lib_path):
@@ -302,12 +326,16 @@ def _check_symlinks(lib_path):
                 raise ValueError(f"{path}: symlink cannot be resolved: {e}") from e
             if not target.is_relative_to(root):
                 raise ValueError(f"{path}: symlink points outside the library, to {target}")
+            if target == root:
+                raise ValueError(f"{path}: symlink points to the library's top directory")
+            if _is_in_git_dir(target, root):
+                raise ValueError(f"{path}: symlink points into .git, to {target}")
 
 
 def get_package_info(library_path, package_folder_prefix):
     lib_path = pathlib.Path(library_path)
     # Check before reading anything in the library, including pyproject.toml.
-    _check_symlinks(lib_path)
+    check_symlinks(lib_path)
     parent_idx = len(lib_path.parts)
     py_files = []
     package_files = []
